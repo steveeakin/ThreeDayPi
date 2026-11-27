@@ -1,0 +1,14 @@
+{
+  "routerIp": "192.168.1.1",
+  "homeWifiConnection": "MyWifi",
+  "hotspotConnection": "MyHotspot",
+  "latitude": 40.7128,
+  "longitude": -74.0060,
+  "noaaStationId": "8518750",
+  "noaaStationName": "The Battery, NY",
+  "sdrPresets": [
+    { "label": "NOAA WX 1 (162.55)", "freq": "162.55M", "mode": "fm", "direct": 0 },
+    { "label": "Air Guard (121.5)", "freq": "121.50M", "mode": "am", "direct": 0 },
+    { "label": "40m Ham (7.200 HF)", "freq": "7.200M", "mode": "lsb", "direct": 1 }
+  ]
+}

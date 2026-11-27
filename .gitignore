@@ -1,0 +1,11 @@
+config.json
+state.json
+weather.json
+tides.json
+maps/*.pmtiles
+zim/*.zim
+media/*
+kiwix-serve
+kiwix-manage
+kiwix-search
+.DS_Store
