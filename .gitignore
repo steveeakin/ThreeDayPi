@@ -6,6 +6,7 @@ maps/*.pmtiles
 zim/*.zim
 certs/*
 media/*
+public/rootCA.pem
 kiwix-serve
 kiwix-manage
 kiwix-search
