@@ -108,6 +108,16 @@ sudo usermod -aG plugdev \$USER
 # Enable multicast DNS (mDNS)
 sudo systemctl enable --now avahi-daemon
 
+# Grant Passwordless `sudo` for Wi-Fi Failover & Power-Save Controls
+
+Allow your user (`$USER`) to switch NetworkManager Wi-Fi profiles, toggle the CPU `powersave` governor, and blank the HDMI framebuffer without a password prompt:
+
+```bash
+echo "\$USER ALL=(ALL) NOPASSWD: /usr/bin/nmcli, /usr/bin/tee /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor, /bin/sh -c echo * > /sys/class/graphics/fb0/blank" | sudo tee /etc/sudoers.d/threedaypi
+sudo chmod 440 /etc/sudoers.d/threedaypi
+```
+
+
 ```
 *(Reboot or log out and back in once after adding `$USER` to `plugdev` so USB permissions take effect.)*
 
@@ -131,9 +141,9 @@ Replace `YourStrongPasswordHere` with a WPA2 password (8–63 characters):
    After=network.target
 
    [Service]
-   User=pi
-   WorkingDirectory=/home/pi/ThreeDayPi
-   ExecStart=/usr/bin/node /home/pi/ThreeDayPi/server.js
+   User=<your-username>
+   WorkingDirectory=/home/<your-username>/ThreeDayPi
+   ExecStart=/usr/bin/node /home/<your-username>/ThreeDayPi/server.js
    Restart=always
 
    [Install]
@@ -262,6 +272,37 @@ ls -la ~/three-day-pi
   ```bash
   ffmpeg -i input.mkv -c:v copy -c:a aac -ac 2 -b:a 192k -movflags +faststart output.mp4
   ```
+---
+
+## Power Saving & 72-Hour Battery Optimization
+
+The server includes two built-in power-saving mechanisms alongside optional Raspberry Pi hardware tweaks to maximize runtime on a UPS HAT or USB battery bank (~1.8W–2.2W idle draw on a Raspberry Pi 3B+):
+
+### 1. Automatic & Manual Hotspot / Low-Power Modes
+* **Automatic Blackout Failover:** If the Pi cannot ping your home router (`routerIp` in `config.json`) for **2 minutes**, it disables HDMI output (`vcgencmd display_power 0`). After **5 minutes**, it switches `wlan0` into the `ThreeDayHotspot` Wi-Fi access point. When router power returns, it automatically restores your home Wi-Fi connection.
+* **Manual Travel / Hotspot Mode:** Click **Enable Hotspot / Travel Mode** on the **Power & Food Safety** card before unplugging or traveling with the Pi to immediately shut off HDMI output and broadcast the `Three-Day Pi` hotspot without waiting for ping timeouts.
+
+### 2. Hardware Power Tweaks (`/boot/firmware/config.txt`)
+
+To disable unused onboard radios (Bluetooth, analog audio) and status LEDs on a headless Raspberry Pi, edit `/boot/firmware/config.txt` with `vi`:
+
+```bash
+sudo vi /boot/firmware/config.txt
+```
+
+Press `G` to jump to the bottom of the file, press `o` to open a new line in insert mode, and add:
+
+```ini
+# Three-Day Pi Headless Power Savings
+dtoverlay=disable-bt
+dtparam=audio=off
+dtparam=act_led_trigger=none
+dtparam=act_led_activelow=off
+dtparam=pwr_led_trigger=none
+dtparam=pwr_led_activelow=off
+```
+
+Press `Esc`, type `:wq`, and press `Enter` to save and exit `vi`, then reboot (`sudo reboot`).
 
 ---
 

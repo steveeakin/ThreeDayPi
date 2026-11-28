@@ -57,7 +57,8 @@ let state = {
   outageStart: null,
   consecutiveFailures: 0,
   powerSaveActive: false,
-  hotspotActive: false
+  hotspotActive: false,
+  manualHotspot: false
 };
 
 if (fs.existsSync(STATE_FILE)) {
@@ -190,8 +191,56 @@ async function updateTides() {
   }
 }
 
+async function enableEmergencyMode(isManual = false) {
+  state.isOffline = true;
+  state.outageStart = state.outageStart || Date.now();
+  state.manualHotspot = isManual;
+
+  if (!IS_MAC) {
+    if (!state.powerSaveActive) {
+      // Blank HDMI via both legacy vcgencmd and modern KMS framebuffer
+      await runCmd('vcgencmd display_power 0');
+      await runCmd('sudo sh -c "echo 1 > /sys/class/graphics/fb0/blank"');
+      // Lock CPU to lowest frequency (600 MHz on Pi 3B+) to extend battery runtime
+      await runCmd('sudo sh -c "echo powersave | tee /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor"');
+      state.powerSaveActive = true;
+    }
+    if (!state.hotspotActive) {
+      await runCmd(`sudo nmcli con down "${HOME_WIFI_CON}"`);
+      await runCmd(`sudo nmcli con up ${HOTSPOT_CON}`);
+      state.hotspotActive = true;
+    }
+  }
+  saveState();
+}
+
+async function disableEmergencyMode() {
+  if (!IS_MAC) {
+    if (state.hotspotActive) {
+      await runCmd(`sudo nmcli con down ${HOTSPOT_CON}`);
+      await runCmd(`sudo nmcli con up "${HOME_WIFI_CON}"`);
+    }
+    if (state.powerSaveActive) {
+      await runCmd('vcgencmd display_power 1');
+      await runCmd('sudo sh -c "echo 0 > /sys/class/graphics/fb0/blank"');
+      await runCmd('sudo sh -c "echo ondemand | tee /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor"');
+    }
+  }
+  state = {
+    isOffline: false,
+    outageStart: null,
+    consecutiveFailures: 0,
+    powerSaveActive: false,
+    hotspotActive: false,
+    manualHotspot: false
+  };
+  saveState();
+}
+
 // --- ROUTER WATCHDOG ---
 async function checkNetwork() {
+  if (state.manualHotspot) return;
+
   const pingCmd = IS_MAC ? `ping -c 1 -t 2 ${ROUTER_IP}` : `ping -c 1 -W 2 ${ROUTER_IP}`;
   const { err } = await runCmd(pingCmd);
 
@@ -387,7 +436,7 @@ function serveFileWithRange(req, res, filePath) {
 }
 
 // --- HTTP SERVER ---
-function handleRequest(req, res) {
+async function handleRequest(req, res) {
   const urlObj = new URL(req.url, `http://${req.headers.host}`);
 
   if (urlObj.pathname === '/api/status') {
@@ -430,6 +479,16 @@ function handleRequest(req, res) {
       state.outageStart = Date.now();
     }
     saveState();
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    return res.end(JSON.stringify(state));
+  }
+
+  if (urlObj.pathname === '/api/toggle-hotspot') {
+    if (state.hotspotActive || state.manualHotspot) {
+      await disableEmergencyMode();
+    } else {
+      await enableEmergencyMode(true);
+    }
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     return res.end(JSON.stringify(state));
   }
@@ -572,6 +631,7 @@ function handleRequest(req, res) {
       <p id="outage-duration"></p>
       <p><strong>Fridge (4h safe):</strong> <span id="fridge-timer">Powered</span></p>
       <p><strong>Freezer (48h safe):</strong> <span id="freezer-timer">Powered</span></p>
+      <button class="btn" id="hotspot-btn" onclick="toggleHotspot()">Enable Hotspot / Travel Mode</button>
       <button class="btn btn-sim" onclick="toggleSim()">Toggle Simulated Outage</button>
     </div>
 
@@ -1024,6 +1084,15 @@ function handleRequest(req, res) {
       }
     }
 
+    window.toggleHotspot = async function() {
+      const btn = document.getElementById('hotspot-btn');
+      btn.disabled = true;
+      btn.textContent = 'Switching Wi-Fi...';
+      await fetch('/api/toggle-hotspot');
+      btn.disabled = false;
+      refresh();
+    };
+
     async function refresh() {
       const res = await fetch('/api/status');
       const data = await res.json();
@@ -1057,6 +1126,13 @@ function handleRequest(req, res) {
           '<div>Today High / Low: <strong>' + hi + '&deg;F</strong> / ' + lo + '&deg;F</div>' +
           '<div>Precip Chance: ' + pop + '%</div>' +
           '<small style="color:#aaa;">Cached: ' + new Date(data.weather.cachedAt).toLocaleString() + '</small>';
+      }
+
+    const hsBtn = document.getElementById('hotspot-btn');
+      if (hsBtn) {
+        hsBtn.textContent = (data.state.hotspotActive || data.state.manualHotspot)
+          ? 'Disable Hotspot (Return to Home Wi-Fi)'
+          : 'Enable Hotspot / Travel Mode';
       }
 
       renderTides(data.tides);
