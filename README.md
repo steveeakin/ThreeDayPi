@@ -149,9 +149,7 @@ three-day-pi/
 
 ## Support
 
-Like this project?  Feel free to <a href="https://buymeacoffee.com" target="_blank">
-  <img src="https://img.buymeacoffee.com/button-api/?text=Buy me a coffee&emoji=&slug=steveeakin&button_colour=40DCA5&font_colour=ffffff&font_family=Arial&outline_colour=000000&coffee_colour=FFDD00" alt="Buy me a coffee" />
-</a> to help support.
+Like this project?  Feel free to <a href="https://www.buymeacoffee.com/steveeakin" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/v2/arial-green.png" alt="Buy Me a Coffee" style="height: 60px !important;width: 217px !important;" ></a> to help support.
 
 ---
 
