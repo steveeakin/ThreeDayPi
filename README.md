@@ -145,6 +145,11 @@ Replace `YourStrongPasswordHere` with a WPA2 password (8–63 characters):
    sudo systemctl enable --now threedaypi
    ```
 
+   When you update the code, you'll have to restart:
+   ```bash
+   sudo systemctl restart threedaypi
+   ```
+
 ---
 
 ## External SSD Storage & Symlink Setup (`/mnt/ssd`)
