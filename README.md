@@ -56,6 +56,167 @@ three-day-pi/
 
 ---
 
+## Raspberry Pi 3B+ Deployment
+
+After flashing **Raspberry Pi OS Lite (64-bit)** and connecting via SSH, update your system and install the required runtime packages.
+
+### 1. Install Core System, Radio & Knowledge Packages
+
+```bash
+sudo apt update && sudo apt install -y \
+  kiwix-tools \
+  rtl-sdr \
+  ffmpeg \
+  git \
+  curl \
+  ca-certificates \
+  avahi-daemon \
+  network-manager
+```
+
+#### What Each Package Does
+* **`nodejs`:** Runs `server.js` (the zero-dependency web server, API, range streamer, and outage watchdog).
+* **`kiwix-tools`:** Provides `kiwix-serve` to host offline `.zim` archives (Wikipedia, WikiMed, iFixit, Knots) on port `8080`.
+* **`rtl-sdr`:** Provides `rtl_fm` and USB drivers to tune and demodulate live AM/FM/SSB/HF radio from a Nooelec NESDR SMArt v5 dongle.
+* **`ffmpeg`:** Transcodes raw `rtl_fm` PCM audio into browser-compatible MP3 streams on the fly.
+* **`avahi-daemon`:** Broadcasts mDNS so devices on your local network or hotspot can reach the Pi via `http://tricorder.local` (or your chosen hostname) without memorizing IP addresses.
+* **`network-manager`:** Provides `nmcli` for automated Wi-Fi hotspot failover during grid outages.
+* **`git` / `curl` / `ca-certificates`:** Used to clone the repository, fetch browser map libraries, and cache weather/NOAA tide data while online.
+
+### 2. Install Node.js (v20 LTS)
+
+```bash
+curl -fsSL https://nodesource.com | sudo -E bash -
+sudo apt install -y nodejs
+```
+
+### 3. One-Time Hardware & Port Permissions
+
+Run these commands once so Node.js can bind to ports `80`/`443` without running as `root`, and so Linux doesn't claim the RTL-SDR dongle as a TV tuner:
+
+```bash
+# Allow Node.js to bind to privileged ports 80 (HTTP) and 443 (HTTPS)
+sudo setcap 'cap_net_bind_service=+ep' \$(which node)
+
+# Prevent the default kernel DVB-T TV driver from locking the RTL-SDR USB dongle
+echo 'blacklist dvb_usb_rtl28xxu' | sudo tee /etc/modprobe.d/blacklist-rtl.conf
+sudo modprobe -r dvb_usb_rtl28xxu 2>/dev/null || true
+
+# Add your user to the plugdev group for USB SDR access
+sudo usermod -aG plugdev \$USER
+
+# Enable multicast DNS (mDNS)
+sudo systemctl enable --now avahi-daemon
+
+```
+*(Reboot or log out and back in once after adding `$USER` to `plugdev` so USB permissions take effect.)*
+
+### 4. Create the Password-Protected Emergency Wi-Fi Hotspot
+
+Replace `YourStrongPasswordHere` with a WPA2 password (8–63 characters):
+   ```bash
+   sudo nmcli con add type wifi ifname wlan0 con-name ThreeDayHotspot autoconnect no ssid "Three-Day Pi"
+   sudo nmcli con modify ThreeDayHotspot 802-11-wireless.mode ap 802-11-wireless.band bg ipv4.method shared
+   sudo nmcli con modify ThreeDayHotspot wifi-sec.key-mgmt wpa-psk wifi-sec.psk "YourStrongPasswordHere"
+   echo "pi ALL=(ALL) NOPASSWD: /usr/bin/nmcli" | sudo tee /etc/sudoers.d/threedaypi
+   ```
+
+### 5. Auto-Start on Boot (`systemd`)
+   (Note the username.  Feel free to update to whatever you created for your user.)
+
+   Create `sudo vi /etc/systemd/system/threedaypi.service`:
+   ```ini
+   [Unit]
+   Description=Three-Day Pi Emergency Hub
+   After=network.target
+
+   [Service]
+   User=pi
+   WorkingDirectory=/home/pi/ThreeDayPi
+   ExecStart=/usr/bin/node /home/pi/ThreeDayPi/server.js
+   Restart=always
+
+   [Install]
+   WantedBy=multi-user.target
+   ```
+   Enable and start the service:
+   ```bash
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now threedaypi
+   ```
+
+---
+
+## External SSD Storage & Symlink Setup (`/mnt/ssd`)
+
+To keep your Git repository lightweight and easy to update (`git pull`) while storing large `.zim` libraries, map tiles, and media on an external USB SSD, mount the drive at `/mnt/ssd` and symlink the data folders into your project directory.
+
+### 1. Identify Your SSD's UUID & Filesystem
+
+Plug in your USB SSD and run:
+
+```bash
+lsblk -f
+```
+
+Locate your external partition (for example, `sda1` or `sda2`) and note its **`UUID`** and **`FSTYPE`** (`ext4` is recommended for Linux permissions and reliability; `exfat` also works if transferring files from macOS/Windows).
+
+### 2. Configure Automatic Boot Mount (`/etc/fstab`)
+
+Create the mount point and add an entry to `/etc/fstab` using `nofail` (so the Pi still boots normally even if the SSD is unplugged):
+
+```bash
+sudo mkdir -p /mnt/ssd
+```
+
+Open `/etc/fstab`:
+```bash
+sudo vi /etc/fstab
+```
+
+Add **one** of the following lines at the bottom (replace `YOUR-UUID-HERE` with your drive's actual UUID):
+
+* **If formatted as `ext4` (Recommended):**
+  ```text
+  UUID=YOUR-UUID-HERE  /mnt/ssd  ext4  defaults,noatime,nofail  0  2
+  ```
+* **If formatted as `exfat` (Cross-platform macOS/Windows):**
+  ```text
+  UUID=YOUR-UUID-HERE  /mnt/ssd  exfat  defaults,uid=1000,gid=1000,nofail  0  0
+  ```
+
+Mount the drive and verify ownership:
+```bash
+sudo systemctl daemon-reload
+sudo mount -a
+sudo chown -R \$USER:\$USER /mnt/ssd
+```
+
+### 3. Create SSD Folders & Symlink Into Your Git Directory
+
+Create the storage directories on the SSD and link them into your `three-day-pi` repository so you can manage everything from one working path:
+
+```bash
+cd ~/three-day-pi
+
+# 1. Create target directories on the SSD
+mkdir -p /mnt/ssd/zim /mnt/ssd/maps /mnt/ssd/media/videos /mnt/ssd/media/music
+
+# 2. Remove any empty local placeholder folders in the repo
+rm -rf zim maps media
+
+# 3. Symlink the SSD directories into your Git working path
+ln -s /mnt/ssd/zim ./zim
+ln -s /mnt/ssd/maps ./maps
+ln -s /mnt/ssd/media ./media
+```
+
+Verify the symlinks point cleanly to `/mnt/ssd`:
+```bash
+ls -la ~/three-day-pi
+```
+---
+
 ## Quick Start: Local Testing on macOS
 
 1. **Install Dependencies via Homebrew:**
@@ -86,54 +247,6 @@ three-day-pi/
    node server.js
    ```
    Open `http://localhost:8000` in your browser. Use the **Toggle Simulated Outage** button to test blackout countdown timers.
-
----
-
-## Raspberry Pi 3B+ Deployment
-
-1. **Install Node.js LTS & Native Tools:**
-   ```bash
-   curl -fsSL https://nodesource.com | sudo -E bash -
-   sudo apt update && sudo apt install -y nodejs rtl-sdr ffmpeg kiwix-tools
-   ```
-
-2. **Blacklist Default DVB-T Driver (Required for RTL-SDR) & Allow Port 80:**
-   ```bash
-   echo 'blacklist dvb_usb_rtl28xxu' | sudo tee /etc/modprobe.d/blacklist-rtl.conf
-   sudo modprobe -r dvb_usb_rtl28xxu 2>/dev/null || true
-   sudo setcap 'cap_net_bind_service=+ep' \$(which node)
-   ```
-
-3. **Create the Password-Protected Emergency Wi-Fi Hotspot:**
-   Replace `YourStrongPasswordHere` with a WPA2 password (8–63 characters):
-   ```bash
-   sudo nmcli con add type wifi ifname wlan0 con-name ThreeDayHotspot autoconnect no ssid "Three-Day Pi"
-   sudo nmcli con modify ThreeDayHotspot 802-11-wireless.mode ap 802-11-wireless.band bg ipv4.method shared
-   sudo nmcli con modify ThreeDayHotspot wifi-sec.key-mgmt wpa-psk wifi-sec.psk "YourStrongPasswordHere"
-   echo "pi ALL=(ALL) NOPASSWD: /usr/bin/nmcli" | sudo tee /etc/sudoers.d/threedaypi
-   ```
-
-4. **Auto-Start on Boot (`systemd`):**
-   Create `/etc/systemd/system/threedaypi.service`:
-   ```ini
-   [Unit]
-   Description=Three-Day Pi Emergency Hub
-   After=network.target
-
-   [Service]
-   User=pi
-   WorkingDirectory=/home/pi/three-day-pi
-   ExecStart=/usr/bin/node /home/pi/three-day-pi/server.js
-   Restart=always
-
-   [Install]
-   WantedBy=multi-user.target
-   ```
-   Enable and start the service:
-   ```bash
-   sudo systemctl daemon-reload
-   sudo systemctl enable --now threedaypi
-   ```
 
 ---
 
@@ -170,15 +283,19 @@ sudo apt install -y mkcert libnss3-tools
 
 mkcert -install
 mkdir -p certs public
-
-mkcert -cert-file certs/cert.pem -key-file certs/key.pem \
-  threedaypi.local localhost 127.0.0.1 10.42.0.1
-
-# Copy the Root CA into public/ so phones can download it directly from the Pi
-cp "\$(mkcert -CAROOT)/rootCA.pem" public/rootCA.pem
 ```
 
-Make sure `certs/` and `public/rootCA.pem` are listed in your `.gitignore` so your private key is never committed to GitHub. When `certs/cert.pem` and `certs/key.pem` exist, `server.js` automatically starts HTTPS on port `443` and redirects HTTP traffic to HTTPS while keeping `http://<hostname>/public/rootCA.pem` accessible for initial device setup.
+#### Generate 10-Year Offline HTTPS Certificates
+
+Run the included helper script once on your Raspberry Pi (or Mac) to generate a 10-year local Root CA and server certificate tailored to your machine's `.local` hostname (and IP address if you have a static one.)
+
+This creates `certs/cert.pem` and `certs/key.pem` (ignored by Git) and places `public/rootCA.pem` so devices on your network can download and trust it at `http://<hostname>.local/public/rootCA.pem`.
+
+```bash
+chmod +x generate-certs.sh
+./generate-certs.sh threedaypi.local 3daypi.local
+
+```
 
 ### 2. One-Time Trust Setup on Family Phones & Tablets
 
