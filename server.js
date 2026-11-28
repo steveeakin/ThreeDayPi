@@ -1159,10 +1159,19 @@ if (HAS_SSL) {
 
   // Plain HTTP server on port 80/8000: serves rootCA.pem for one-tap phone install, redirects everything else to HTTPS
   http.createServer((req, res) => {
-    if (req.url === '/public/rootCA.pem') {
-      return serveFileWithRange(req, res, path.join(PUBLIC_DIR, 'rootCA.pem'));
+    const pathname = new URL(req.url, `http://${req.headers.host || 'localhost'}`).pathname;
+    if (pathname === '/public/rootCA.pem' || pathname === '/rootCA.pem') {
+      const caPath = path.join(PUBLIC_DIR, 'rootCA.pem');
+      if (fs.existsSync(caPath)) {
+        res.writeHead(200, {
+          'Content-Type': 'application/x-pem-file',
+          'Content-Disposition': 'inline; filename="rootCA.pem"',
+          'Content-Length': fs.statSync(caPath).size
+        });
+        return fs.createReadStream(caPath).pipe(res);
+      }
     }
-    const host = (req.headers.host || 'localhost').split(':');
+    const host = (req.headers.host || 'localhost').split(':')[0];
     const portSuffix = HTTPS_PORT === 443 ? '' : `:${HTTPS_PORT}`;
     res.writeHead(301, { Location: `https://${host}${portSuffix}${req.url}` });
     res.end();
@@ -1172,4 +1181,3 @@ if (HAS_SSL) {
     console.log(`HTTP Hub running on http://localhost:${PORT}`);
   });
 }
-
