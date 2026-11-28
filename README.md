@@ -155,6 +155,49 @@ Like this project?  Feel free to support!
 
 ---
 
+## Optional: Offline HTTPS Setup (`mkcert`)
+
+Public SSL certificates (like Let's Encrypt) cannot renew or check revocation lists during a grid blackout. To run your hub over **HTTPS (`https://threedaypi.local`)** completely offline with a valid browser padlock, generate a private local Root CA using [`mkcert`](https://github.com).
+
+> **Note:** HTTPS is completely optional. If the `certs/` folder is absent, `server.js` automatically runs over plain HTTP (`port 80`).
+
+### 1. Generate Your 10-Year Local Certificate (on Mac or Pi)
+
+Install `mkcert` and generate a certificate covering your chosen `.local` hostname, `localhost`, and the default Raspberry Pi hotspot IP (`10.42.0.1`):
+
+```bash
+sudo apt install -y mkcert libnss3-tools
+
+mkcert -install
+mkdir -p certs public
+
+mkcert -cert-file certs/cert.pem -key-file certs/key.pem \
+  threedaypi.local localhost 127.0.0.1 10.42.0.1
+
+# Copy the Root CA into public/ so phones can download it directly from the Pi
+cp "\$(mkcert -CAROOT)/rootCA.pem" public/rootCA.pem
+```
+
+Make sure `certs/` and `public/rootCA.pem` are listed in your `.gitignore` so your private key is never committed to GitHub. When `certs/cert.pem` and `certs/key.pem` exist, `server.js` automatically starts HTTPS on port `443` and redirects HTTP traffic to HTTPS while keeping `http://<hostname>/public/rootCA.pem` accessible for initial device setup.
+
+### 2. One-Time Trust Setup on Family Phones & Tablets
+
+Each phone or tablet only needs to install `rootCA.pem` **once** before a blackout:
+
+1. Connect the device to your home Wi-Fi (or the `Three-Day Pi` hotspot) and open:
+   `https://threedaypi.local`
+2. **iPhone / iPad (iOS / iPadOS):**
+   * Tap **Allow** when prompted to download the configuration profile.
+   * Open **Settings → General → VPN & Device Management**, tap the `mkcert` profile, and tap **Install**.
+   * Open **Settings → General → About → Certificate Trust Settings** and toggle **Full Trust** ON for the `mkcert` root certificate.
+3. **Android:**
+   * Open **Settings → Security & privacy → More security settings → Encryption & credentials → Install a certificate → CA certificate**.
+   * Tap **Install anyway** and select the downloaded `rootCA.pem` file.
+4. **macOS / Windows:**
+   * Double-click `rootCA.pem` to add it to **Keychain Access** (macOS) or **Trusted Root Certification Authorities** (Windows) and set trust to **Always Trust**.
+
+---
+
 ## License
 
 MIT License
