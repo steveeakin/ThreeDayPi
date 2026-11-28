@@ -7,6 +7,11 @@ const path = require('path');
 // --- PLATFORM & PATH CONFIGURATION ---
 const IS_MAC = process.platform === 'darwin';
 const PORT = IS_MAC ? 8000 : 80;
+const HTTPS_PORT = IS_MAC  ? 8443 : 443;
+const CERT_FILE = path.join(__dirname, 'certs', 'cert.pem');
+const KEY_FILE = path.join(__dirname, 'certs', 'key.pem');
+const HAS_SSL = fs.existsSync(CERT_FILE) && fs.existsSync(KEY_FILE);
+
 const KIWIX_PORT = 8080;
 
 const DATA_DIR = (!IS_MAC && fs.existsSync('/mnt/ssd')) ? '/mnt/ssd' : __dirname;
@@ -382,7 +387,7 @@ function serveFileWithRange(req, res, filePath) {
 }
 
 // --- HTTP SERVER ---
-const server = http.createServer((req, res) => {
+function handleRequest(req, res) {
   const urlObj = new URL(req.url, `http://${req.headers.host}`);
 
   if (urlObj.pathname === '/api/status') {
@@ -1134,7 +1139,7 @@ const server = http.createServer((req, res) => {
   </script>
 </body>
 </html>`);
-});
+}
 
 startKiwix();
 setInterval(checkNetwork, 15000);
@@ -1142,4 +1147,37 @@ setInterval(updateWeather, 30 * 60 * 1000);
 setInterval(updateTides, 6 * 3600 * 1000);
 updateWeather();
 updateTides();
-server.listen(PORT, '0.0.0.0', () => console.log(`Three-Day Pi Hub running on http://localhost:${PORT}`));
+
+if (HAS_SSL) {
+  const sslOpts = {
+    key: fs.readFileSync(KEY_FILE),
+    cert: fs.readFileSync(CERT_FILE)
+  };
+  https.createServer(sslOpts, handleRequest).listen(HTTPS_PORT, '0.0.0.0', () => {
+    console.log(`HTTPS Hub running on https://localhost:${HTTPS_PORT}`);
+  });
+
+  // Plain HTTP server on port 80/8000: serves rootCA.pem for one-tap phone install, redirects everything else to HTTPS
+  http.createServer((req, res) => {
+    const pathname = new URL(req.url, `http://${req.headers.host || 'localhost'}`).pathname;
+    if (pathname === '/public/rootCA.pem' || pathname === '/rootCA.pem') {
+      const caPath = path.join(PUBLIC_DIR, 'rootCA.pem');
+      if (fs.existsSync(caPath)) {
+        res.writeHead(200, {
+          'Content-Type': 'application/x-pem-file',
+          'Content-Disposition': 'inline; filename="rootCA.pem"',
+          'Content-Length': fs.statSync(caPath).size
+        });
+        return fs.createReadStream(caPath).pipe(res);
+      }
+    }
+    const host = (req.headers.host || 'localhost').split(':')[0];
+    const portSuffix = HTTPS_PORT === 443 ? '' : `:${HTTPS_PORT}`;
+    res.writeHead(301, { Location: `https://${host}${portSuffix}${req.url}` });
+    res.end();
+  }).listen(PORT, '0.0.0.0');
+} else {
+  http.createServer(handleRequest).listen(PORT, '0.0.0.0', () => {
+    console.log(`HTTP Hub running on http://localhost:${PORT}`);
+  });
+}

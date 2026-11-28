@@ -4,6 +4,7 @@ weather.json
 tides.json
 maps/*.pmtiles
 zim/*.zim
+certs/*
 media/*
 kiwix-serve
 kiwix-manage
