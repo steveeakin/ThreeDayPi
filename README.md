@@ -35,7 +35,7 @@ Inspired by the [Raspberry Pi Three-Day Emergency Kit](https://www.raspberrypi.c
 ## Project Structure
 
 ```text
-three-day-pi/
+ThreeDayPi/
 ├── server.js              # Pure Node.js backend & unified web dashboard
 ├── config.example.json    # Sample configuration template
 ├── config.json            # Your local settings (git-ignored)
@@ -141,8 +141,8 @@ Wants=network-online.target
 
 [Service]
 User=<your-username>
-WorkingDirectory=/home/<your-username>/three-day-pi
-ExecStart=/usr/bin/node /home/<your-username>/three-day-pi/server.js
+WorkingDirectory=/home/<your-username>/ThreeDayPi
+ExecStart=/usr/bin/node /home/<your-username>/ThreeDayPi/server.js
 Restart=always
 
 [Install]
@@ -201,7 +201,7 @@ Add **one** of the following lines at the bottom (replace `YOUR-UUID-HERE` with 
   ```
 - **If formatted as `exfat` (Cross-platform macOS/Windows):**
   ```text
-  UUID=YOUR-UUID-HERE  /mnt/ssd  exfat  defaults,uid=1000,gid=1000,nofail  0  0
+  UUID=6B0C-7B7D  /mnt/ssd  exfat  defaults,uid=1000,gid=1000,nofail  0  0
   ```
 
 Mount the drive and verify ownership:
@@ -214,10 +214,10 @@ sudo chown -R $USER:$USER /mnt/ssd
 
 ### 3. Create SSD Folders & Symlink Into Your Git Directory
 
-Create the storage directories on the SSD and link them into your `three-day-pi` repository so you can manage everything from one working path:
+Create the storage directories on the SSD and link them into your `ThreeDayPi` repository so you can manage everything from one working path:
 
 ```bash
-cd ~/three-day-pi
+cd ~/ThreeDayPi
 
 # 1. Create target directories on the SSD
 mkdir -p /mnt/ssd/zim /mnt/ssd/maps /mnt/ssd/media/videos /mnt/ssd/media/music
@@ -234,7 +234,7 @@ ln -s /mnt/ssd/media ./media
 Verify the symlinks point cleanly to `/mnt/ssd`:
 
 ```bash
-ls -la ~/three-day-pi
+ls -la ~/ThreeDayPi
 ```
 
 ---
@@ -250,10 +250,6 @@ ls -la ~/three-day-pi
 2. **Download Offline Browser Map Assets (`public/`):**
    ```bash
    mkdir -p public maps zim media/videos media/music
-   curl -fsSL https://cdn.jsdelivr.net/npm/maplibre-gl@4/dist/maplibre-gl.mjs -o public/maplibre-gl.mjs
-   curl -fsSL https://cdn.jsdelivr.net/npm/maplibre-gl@4/dist/maplibre-gl-csp-worker.mjs -o public/maplibre-gl-worker.mjs
-   curl -fsSL https://cdn.jsdelivr.net/npm/maplibre-gl@4/dist/maplibre-gl.css -o public/maplibre-gl.css
-   curl -fsSL https://cdn.jsdelivr.net/npm/pmtiles@3/dist/pmtiles.js -o public/pmtiles.js
    ```
 
 3. **Download Offline Content Archives:**
